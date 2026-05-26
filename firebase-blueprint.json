@@ -1,0 +1,62 @@
+{
+  "entities": {
+    "Replenishment": {
+      "title": "Replenishment Request",
+      "description": "A food replenishment request from the buffet staff to the kitchen.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "categoryName": { "type": "string" },
+        "item": { "type": "string" },
+        "urgency": { "type": "string", "enum": ["URGENTE", "MÉDIO", "BAIXO"] },
+        "quantityScale": { "type": "string", "enum": ["POUCO", "MÉDIO", "MUITO", "PERSONALIZADO"] },
+        "customQuantity": { "type": "string" },
+        "observation": { "type": "string" },
+        "responsible": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PREPARING", "DELIVERED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "categoryName", "item", "urgency", "quantityScale", "responsible", "status", "createdAt", "updatedAt"]
+    },
+    "MenuCategory": {
+      "title": "Menu Category",
+      "description": "A category of food in the buffet.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "icon": { "type": "string" },
+        "order": { "type": "number" }
+      },
+      "required": ["name", "icon", "order"]
+    },
+    "MenuItem": {
+      "title": "Menu Item",
+      "description": "A specific dish or item in the buffet.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "available": { "type": "boolean" },
+        "imageUrl": { "type": "string" },
+        "defaultPriority": { "type": "string", "enum": ["URGENTE", "MÉDIO", "BAIXO"] }
+      },
+      "required": ["categoryId", "name", "available"]
+    }
+  },
+  "firestore": {
+    "/replenishments/{requestId}": {
+      "schema": "Replenishment",
+      "description": "Collection of all replenishment requests."
+    },
+    "/categories/{categoryId}": {
+      "schema": "MenuCategory",
+      "description": "Collection of buffet categories."
+    },
+    "/menuItems/{itemId}": {
+      "schema": "MenuItem",
+      "description": "Collection of dishes for each category."
+    }
+  }
+}

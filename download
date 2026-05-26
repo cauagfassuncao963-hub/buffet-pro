@@ -1,0 +1,130 @@
+import { 
+  collection, 
+  addDoc, 
+  updateDoc, 
+  deleteDoc,
+  doc, 
+  onSnapshot, 
+  query, 
+  orderBy, 
+  serverTimestamp, 
+  Timestamp,
+  writeBatch
+} from 'firebase/firestore';
+import { db, auth } from './firebase';
+import { ReplenishmentRequest, ReplenishmentStatus } from '../types';
+
+const COLLECTION_NAME = 'replenishments';
+
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+    },
+    operationType,
+    path
+  };
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  throw new Error(JSON.stringify(errInfo));
+}
+
+export async function createReplenishment(request: Partial<ReplenishmentRequest>) {
+  try {
+    const data = {
+      categoryId: request.category?.id,
+      categoryName: request.category?.name,
+      item: request.item,
+      urgency: request.urgency,
+      quantityScale: request.quantityScale,
+      customQuantity: request.customQuantity || null,
+      observation: request.observation || null,
+      responsible: request.responsible,
+      status: ReplenishmentStatus.PENDING,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    
+    await addDoc(collection(db, COLLECTION_NAME), data);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, COLLECTION_NAME);
+  }
+}
+
+export async function updateReplenishmentStatus(id: string, status: ReplenishmentStatus) {
+  if (!id) throw new Error("Replenishment ID is required for update");
+  const path = `${COLLECTION_NAME}/${id}`;
+  try {
+    const docRef = doc(db, COLLECTION_NAME, id);
+    await updateDoc(docRef, {
+      status,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deleteReplenishment(id: string) {
+  if (!id) throw new Error("Replenishment ID is required for deletion");
+  const path = `${COLLECTION_NAME}/${id}`;
+  try {
+    const docRef = doc(db, COLLECTION_NAME, id);
+    await deleteDoc(docRef);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function clearReplenishmentHistory(ids: string[]) {
+  if (ids.length === 0) return;
+
+  const promises = ids.map(async (id) => {
+    try {
+      const docRef = doc(db, COLLECTION_NAME, id);
+      await deleteDoc(docRef);
+    } catch (error) {
+      console.error(`Error deleting doc ${id}:`, error);
+      throw error;
+    }
+  });
+
+  try {
+    await Promise.all(promises);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, "clear-history-batch");
+  }
+}
+
+export function subscribeToReplenishments(callback: (requests: ReplenishmentRequest[]) => void) {
+  const q = query(
+    collection(db, COLLECTION_NAME),
+    orderBy('createdAt', 'desc')
+  );
+
+  return onSnapshot(q, (snapshot) => {
+    const requests = snapshot.docs.map(doc => {
+      const data = doc.data();
+      return {
+        ...data,
+        id: doc.id,
+        createdAt: (data.createdAt as Timestamp)?.toDate(),
+        updatedAt: (data.updatedAt as Timestamp)?.toDate(),
+      } as ReplenishmentRequest;
+    });
+    callback(requests);
+  }, (error) => {
+    handleFirestoreError(error, OperationType.LIST, COLLECTION_NAME);
+  });
+}
